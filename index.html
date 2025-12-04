@@ -197,10 +197,19 @@
         import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, collection, query, getDocs, runTransaction, where, limit, deleteDoc, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
         import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        // Global Firebase Configuration Variables (provided by the environment)
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        // Your Firebase Configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyCXXALOtFdcPhKqGDZt63fCPxKrialg9kc",
+            authDomain: "treasure-dash-9d6b9.firebaseapp.com",
+            projectId: "treasure-dash-9d6b9",
+            storageBucket: "treasure-dash-9d6b9.firebasestorage.app",
+            messagingSenderId: "580255139216",
+            appId: "1:580255139216:web:8a06d3a50f22f8531b1f15",
+            measurementId: "G-0S31LGYZ1K"
+        };
+
+        const appId = 'treasure-dash';
+        const initialAuthToken = null;
 
         let app, db, auth, userId, isAuthReady = false;
         let unsubscribeRoom = null;
