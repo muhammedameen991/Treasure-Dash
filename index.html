@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Treasure Dash - Multiplayer</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d1117; /* Dark background */
+            color: #e6e6e6;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .game-container {
+            width: 100%;
+            max-width: 900px;
+            margin: 20px auto;
+            border-radius: 1rem;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            background-color: #161b22;
+        }
+        #gameCanvas {
+            background-color: #21262d; /* Map background */
+            border-radius: 0.75rem;
+            margin: 20px;
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.4);
+        }
+        .btn {
+            transition: all 0.2s;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 8px rgba(0, 0, 0, 0.3);
+        }
+        .btn:active {
+            transform: translateY(0);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+        }
+        .trap-btn.active {
+            background-color: #ef4444;
+            color: white;
+            border: 2px solid #b91c1c;
+        }
+        /* Mobile controls style */
+        .mobile-controls {
+            position: fixed;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: none; /* Hidden on desktop */
+            z-index: 100;
+        }
+        .mobile-joystick {
+            width: 120px;
+            height: 120px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            display: grid;
+            grid-template-areas: ". up ." "left center right" ". down .";
+            grid-template-columns: 1fr 1fr 1fr;
+            grid-template-rows: 1fr 1fr 1fr;
+            touch-action: none;
+            user-select: none;
+        }
+        .mobile-joystick button {
+            background-color: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: white;
+            font-size: 1.5rem;
+            margin: 2px;
+            border-radius: 0.5rem;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+        }
+        .mobile-joystick button:active {
+            background-color: rgba(255, 255, 255, 0.4);
+        }
+        .mobile-up { grid-area: up; }
+        .mobile-down { grid-area: down; }
+        .mobile-left { grid-area: left; }
+        .mobile-right { grid-area: right; }
+        @media (max-width: 640px) {
+            .mobile-controls {
+                display: flex;
+                gap: 20px;
+            }
+            .game-details {
+                flex-direction: column;
+            }
+            #actionButtons {
+                margin-top: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app" class="game-container p-4 md:p-8">
+        <h1 class="text-4xl font-bold text-center mb-6 text-yellow-400">Treasure Dash 💎</h1>
+
+        <!-- Loading / Message Display -->
+        <div id="message" class="text-center p-3 mb-4 bg-blue-900/50 text-blue-300 rounded-lg hidden"></div>
+        <div id="loading" class="text-center p-6 mb-4 hidden">
+            <div class="animate-spin inline-block w-8 h-8 border-4 border-t-4 border-yellow-500 border-opacity-25 rounded-full"></div>
+            <p class="mt-2 text-yellow-500">Initializing Game & Authentication...</p>
+        </div>
+
+        <!-- Lobby View -->
+        <div id="lobbyView" class="hidden">
+            <div class="mb-6">
+                <h2 class="text-2xl font-semibold mb-2">Join or Create a Room</h2>
+                <div class="flex flex-col sm:flex-row gap-4">
+                    <button id="createRoomBtn" class="btn bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-xl">
+                        Create New Room
+                    </button>
+                    <div class="flex-grow flex items-center bg-gray-700 rounded-xl p-2">
+                        <input type="text" id="roomIdInput" placeholder="Enter Room ID" class="bg-transparent flex-grow p-1 text-white placeholder-gray-400 focus:outline-none">
+                        <button id="joinRoomBtn" class="btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 ml-2 rounded-lg">
+                            Join
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Current Rooms List (Basic) -->
+            <div class="mt-8">
+                <h3 class="text-xl font-medium mb-3">Public Rooms</h3>
+                <div id="roomsList" class="space-y-2 max-h-64 overflow-y-auto p-2 bg-gray-800 rounded-lg">
+                    <p class="text-gray-400">Loading available rooms...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Game View -->
+        <div id="gameView" class="hidden">
+            <div class="flex flex-col lg:flex-row gap-4 mb-4">
+                <div class="lg:w-3/4">
+                    <div class="game-details flex justify-between items-center mb-4 p-3 bg-gray-800 rounded-xl">
+                        <p class="text-xl font-bold text-red-400">Time: <span id="timer">--:--</span></p>
+                        <p class="text-lg text-yellow-300">Room: <span id="currentRoomId" class="font-mono text-sm bg-gray-700 p-1 rounded"></span></p>
+                        <button id="leaveRoomBtn" class="btn bg-red-600 hover:bg-red-700 text-white text-sm py-1 px-3 rounded-lg">Leave</button>
+                    </div>
+
+                    <canvas id="gameCanvas"></canvas>
+
+                    <div id="actionButtons" class="flex justify-center gap-4 mt-4">
+                        <button id="placeTrapBtn" class="trap-btn btn bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-xl flex items-center gap-2" data-action="trap">
+                            <span class="text-xl">💣</span> Place Trap
+                        </button>
+                        <button id="usePowerUpBtn" class="btn bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded-xl flex items-center gap-2" disabled>
+                            <span class="text-xl">⚡</span> Power-Up (<span id="powerUpName">None</span>)
+                        </button>
+                    </div>
+
+                </div>
+
+                <div class="lg:w-1/4 bg-gray-800 p-4 rounded-xl">
+                    <h3 class="text-xl font-semibold mb-3 border-b pb-2 border-gray-700">Scoreboard</h3>
+                    <div id="scoreboard" class="space-y-2">
+                        <!-- Scores will be rendered here -->
+                    </div>
+                    <p class="mt-4 text-xs text-gray-400">Your ID: <span id="currentUserId" class="font-mono"></span></p>
+                </div>
+            </div>
+
+            <!-- Virtual Joystick for Mobile -->
+            <div class="mobile-controls" id="mobileControls">
+                <div class="mobile-joystick">
+                    <button class="mobile-up" data-dir="up">▲</button>
+                    <button class="mobile-left" data-dir="left">◀</button>
+                    <div class="mobile-center"></div>
+                    <button class="mobile-right" data-dir="right">▶</button>
+                    <button class="mobile-down" data-dir="down">▼</button>
+                </div>
+                <div id="mobileAction" class="flex flex-col justify-end gap-2">
+                    <button id="mobilePlaceTrap" class="btn bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-xl">
+                        Trap 💣
+                    </button>
+                    <button id="mobileUsePowerUp" class="btn bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded-xl" disabled>
+                        Power ⚡
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase Imports and Game Script -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, collection, query, getDocs, runTransaction, where, limit, deleteDoc, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Firebase Configuration Variables (provided by the environment)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let app, db, auth, userId, isAuthReady = false;
+        let unsubscribeRoom = null;
+        let unsubscribeLobby = null;
+
+        // --- GAME CONSTANTS ---
+        const GRID_SIZE = 15; // 15x15 grid
+        const TILE_SIZE = 40; // Pixels per tile
+        const CANVAS_WIDTH = GRID_SIZE * TILE_SIZE;
+        const CANVAS_HEIGHT = GRID_SIZE * TILE_SIZE;
+        const MOVEMENT_SPEED = 1; // 1 tile per move
+        const GAME_DURATION_SECONDS = 300; // 5 minutes (300 seconds)
+
+        // Game state
+        let currentRoomId = null;
+        let gameState = null;
+        let animationFrameId = null;
+        let trapMode = false;
+
+        // DOM elements
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas ? canvas.getContext('2d') : null;
+        const lobbyView = document.getElementById('lobbyView');
+        const gameView = document.getElementById('gameView');
+        const loading = document.getElementById('loading');
+        const messageEl = document.getElementById('message');
+        const scoreboardEl = document.getElementById('scoreboard');
+        const timerEl = document.getElementById('timer');
+        const currentRoomIdEl = document.getElementById('currentRoomId');
+        const currentUserIdEl = document.getElementById('currentUserId');
+        const powerUpNameEl = document.getElementById('powerUpName');
+
+        // Set up canvas dimensions
+        if (canvas) {
+            canvas.width = CANVAS_WIDTH;
+            canvas.height = CANVAS_HEIGHT;
+        }
+
+        // --- UTILITY FUNCTIONS ---
+
+        function showMessage(text, isError = false) {
+            messageEl.textContent = text;
+            messageEl.className = isError
+                ? "text-center p-3 mb-4 bg-red-900/50 text-red-300 rounded-lg"
+                : "text-center p-3 mb-4 bg-blue-900/50 text-blue-300 rounded-lg";
+            messageEl.classList.remove('hidden');
+            setTimeout(() => {
+                messageEl.classList.add('hidden');
+            }, 5000);
+        }
+
+        function toggleLoading(show) {
+            if (show) {
+                loading.classList.remove('hidden');
+                lobbyView.classList.add('hidden');
+                gameView.classList.add('hidden');
+            } else {
+                loading.classList.add('hidden');
+            }
+        }
+
+        function showLobby() {
+            gameView.classList.add('hidden');
+            lobbyView.classList.remove('hidden');
+            currentRoomId = null;
+            gameState = null;
+            if (unsubscribeRoom) {
+                unsubscribeRoom();
+                unsubscribeRoom = null;
+            }
+            if (!unsubscribeLobby) {
+                setupLobbyListener();
+            }
+        }
+
+        function showGame() {
+            lobbyView.classList.add('hidden');
+            gameView.classList.remove('hidden');
+            if (unsubscribeLobby) {
+                unsubscribeLobby();
+                unsubscribeLobby = null;
+            }
+        }
+
+        function generateRandomColor() {
+            const colors = ['#f87171', '#fbbf24', '#34d399', '#60a5fa', '#a78bfa', '#f472b6'];
+            return colors[Math.floor(Math.random() * colors.length)];
+        }
+
+        function generateMap() {
+            const map = Array(GRID_SIZE).fill(0).map(() => Array(GRID_SIZE).fill(0));
+            const treasures = [];
+            const powerUps = [];
+            const totalTreasures = 15;
+            const totalPowerUps = 5;
+
+            // Simple boundary walls (1)
+            for (let i = 0; i < GRID_SIZE; i++) {
+                map[0][i] = map[GRID_SIZE - 1][i] = map[i][0] = map[i][GRID_SIZE - 1] = 1;
+            }
+
+            // Random obstacles (1) - approximately 10%
+            for (let i = 0; i < GRID_SIZE * GRID_SIZE * 0.1; i++) {
+                const x = Math.floor(Math.random() * (GRID_SIZE - 2)) + 1;
+                const y = Math.floor(Math.random() * (GRID_SIZE - 2)) + 1;
+                if (map[y][x] === 0) map[y][x] = 1;
+            }
+
+            // Place treasures (2)
+            for (let i = 0; i < totalTreasures; i++) {
+                let x, y;
+                do {
+                    x = Math.floor(Math.random() * (GRID_SIZE - 2)) + 1;
+                    y = Math.floor(Math.random() * (GRID_SIZE - 2)) + 1;
+                } while (map[y][x] !== 0 || treasures.some(t => t.x === x && t.y === y));
+                map[y][x] = 2; // Treasure marker
+                treasures.push({ x, y, value: 10, id: crypto.randomUUID() });
+            }
+
+            // Place power-ups (3)
+            const powerUpTypes = ['speed', 'shield', 'magnet'];
+            for (let i = 0; i < totalPowerUps; i++) {
+                let x, y;
+                do {
+                    x = Math.floor(Math.random() * (GRID_SIZE - 2)) + 1;
+                    y = Math.floor(Math.random() * (GRID_SIZE - 2)) + 1;
+                } while (map[y][x] !== 0 || powerUps.some(t => t.x === x && t.y === y));
+                map[y][x] = 3; // Power-up marker
+                powerUps.push({ x, y, type: powerUpTypes[i % powerUpTypes.length], id: crypto.randomUUID() });
+            }
+
+            return { map, treasures, powerUps };
+        }
+
+        // --- FIREBASE INITIALIZATION & AUTHENTICATION ---
+
+        async function initializeFirebase() {
+            if (!firebaseConfig) {
+                showMessage("Firebase configuration is missing. Cannot start application.", true);
+                return;
+            }
+            toggleLoading(true);
+            try {
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                setLogLevel('error'); // Only show errors in console
+
+                // Handle authentication
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                // Wait for auth state change to get the final user ID
+                await new Promise(resolve => {
+                    const unsubscribe = onAuthStateChanged(auth, (user) => {
+                        if (user) {
+                            userId = user.uid;
+                            currentUserIdEl.textContent = userId;
+                            isAuthReady = true;
+                            resolve();
+                        } else {
+                            // Should not happen if signInAnonymously is successful
+                            userId = crypto.randomUUID(); // Fallback
+                            currentUserIdEl.textContent = userId;
+                            isAuthReady = true;
+                            resolve();
+                        }
+                        unsubscribe();
+                    });
+                });
+
+                toggleLoading(false);
+                showLobby();
+            } catch (error) {
+                console.error("Firebase Initialization or Authentication Error:", error);
+                showMessage(`Initialization failed. Error: ${error.message}`, true);
+                toggleLoading(false);
+            }
+        }
+
+        // --- FIREBASE WRITE OPERATIONS (TRANSACTIONS) ---
+
+        const getRoomRef = (roomId) => doc(db, "artifacts", appId, "public", "data", "treasureDashRooms", roomId);
+
+        async function createRoom() {
+            if (!isAuthReady) return;
+
+            const roomId = `room-${Math.random().toString(36).substring(2, 9)}`;
+            const { map, treasures, powerUps } = generateMap();
+
+            const initialPlayerState = {
+                [userId]: {
+                    x: Math.floor(GRID_SIZE / 2),
+                    y: Math.floor(GRID_SIZE / 2),
+                    score: 0,
+                    color: generateRandomColor(),
+                    powerUp: 'none', // 'speed', 'shield', 'magnet'
+                    speed: 1,
+                    isTrapped: false,
+                    lastUpdate: serverTimestamp()
+                }
+            };
+
+            const roomData = {
+                roomId: roomId,
+                status: 'waiting', // 'waiting', 'playing', 'finished'
+                hostId: userId,
+                mapData: JSON.stringify(map),
+                treasures: treasures,
+                powerUps: powerUps,
+                traps: [],
+                players: initialPlayerState,
+                maxPlayers: 8,
+                createdAt: serverTimestamp(),
+                startTime: null,
+                gameDuration: GAME_DURATION_SECONDS
+            };
+
+            try {
+                await setDoc(getRoomRef(roomId), roomData);
+                await joinRoom(roomId);
+            } catch (e) {
+                console.error("Error creating room: ", e);
+                showMessage("Failed to create room.", true);
+            }
+        }
+
+        async function joinRoom(roomId) {
+            if (!isAuthReady) return;
+
+            const roomRef = getRoomRef(roomId);
+
+            try {
+                await runTransaction(db, async (transaction) => {
+                    const roomDoc = await transaction.get(roomRef);
+
+                    if (!roomDoc.exists()) {
+                        throw new Error("Room does not exist.");
+                    }
+
+                    const room = roomDoc.data();
+                    const players = room.players || {};
+
+                    if (room.status === 'playing') {
+                        throw new Error("Game is already in progress.");
+                    }
+                    if (Object.keys(players).length >= room.maxPlayers) {
+                        throw new Error("Room is full.");
+                    }
+
+                    if (!players[userId]) {
+                        const newPlayerState = {
+                            x: Math.floor(GRID_SIZE / 2),
+                            y: Math.floor(GRID_SIZE / 2),
+                            score: 0,
+                            color: generateRandomColor(),
+                            powerUp: 'none',
+                            speed: 1,
+                            isTrapped: false,
+                            lastUpdate: serverTimestamp()
+                        };
+
+                        players[userId] = newPlayerState;
+                        transaction.update(roomRef, {
+                            players: players
+                        });
+                    }
+
+                    // If we successfully joined, set the current room and listener
+                    currentRoomId = roomId;
+                });
+
+                showMessage(`Joined room ${roomId}. Waiting for players to start.`, false);
+                setupRoomListener(roomId);
+                showGame();
+                currentRoomIdEl.textContent = roomId;
+            } catch (e) {
+                console.error("Error joining room: ", e);
+                showMessage(`Failed to join room: ${e.message}`, true);
+            }
+        }
+
+        async function leaveRoom() {
+            if (!currentRoomId || !userId) return;
+
+            const roomRef = getRoomRef(currentRoomId);
+            const playerPath = `players.${userId}`;
+
+            try {
+                // Remove the player's data field
+                await updateDoc(roomRef, {
+                    [playerPath]: null
+                });
+                showMessage("You left the room.", false);
+            } catch (e) {
+                console.error("Error leaving room: ", e);
+                showMessage("Failed to cleanly leave room.", true);
+            } finally {
+                showLobby();
+            }
+        }
+
+        async function startGame() {
+            if (!currentRoomId || gameState.status !== 'waiting' || gameState.hostId !== userId) return;
+
+            const roomRef = getRoomRef(currentRoomId);
+            try {
+                await updateDoc(roomRef, {
+                    status: 'playing',
+                    startTime: serverTimestamp()
+                });
+            } catch (e) {
+                console.error("Error starting game: ", e);
+            }
+        }
+
+        async function updatePlayerPosition(newX, newY) {
+            if (!currentRoomId || gameState?.status !== 'playing') return;
+
+            const roomRef = getRoomRef(currentRoomId);
+            const playerPathX = `players.${userId}.x`;
+            const playerPathY = `players.${userId}.y`;
+            const playerPathUpdate = `players.${userId}.lastUpdate`;
+
+            try {
+                await updateDoc(roomRef, {
+                    [playerPathX]: newX,
+                    [playerPathY]: newY,
+                    [playerPathUpdate]: serverTimestamp()
+                });
+            } catch (e) {
+                console.error("Error updating position: ", e);
+            }
+        }
+
+        async function tryCollectItem(x, y) {
+            if (!currentRoomId || gameState?.status !== 'playing') return;
+
+            const roomRef = getRoomRef(currentRoomId);
+
+            try {
+                await runTransaction(db, async (transaction) => {
+                    const roomDoc = await transaction.get(roomRef);
+                    if (!roomDoc.exists()) return;
+                    const room = roomDoc.data();
+                    let players = room.players || {};
+                    let treasures = room.treasures || [];
+                    let powerUps = room.powerUps || [];
+                    let player = players[userId];
+
+                    if (!player) return;
+
+                    let updated = false;
+
+                    // 1. Check for Treasure Collection
+                    const treasureIndex = treasures.findIndex(t => t.x === x && t.y === y);
+                    if (treasureIndex !== -1) {
+                        player.score += treasures[treasureIndex].value;
+                        treasures.splice(treasureIndex, 1); // Remove treasure
+                        updated = true;
+                    }
+
+                    // 2. Check for Power-Up Collection
+                    const powerUpIndex = powerUps.findIndex(p => p.x === x && p.y === y);
+                    if (powerUpIndex !== -1 && player.powerUp === 'none') {
+                        player.powerUp = powerUps[powerUpIndex].type;
+                        powerUps.splice(powerUpIndex, 1); // Remove power-up
+                        updated = true;
+                    }
+
+                    // Only commit transaction if a change occurred
+                    if (updated) {
+                        players[userId] = player;
+                        transaction.update(roomRef, {
+                            players: players,
+                            treasures: treasures,
+                            powerUps: powerUps,
+                            lastTreasureCollector: userId, // Track for bonus points (simple implementation)
+                        });
+                    }
+                });
+            } catch (e) {
+                console.error("Transaction failed (Collect Item): ", e);
+            }
+        }
+
+        async function placeTrap() {
+            if (!currentRoomId || gameState?.status !== 'playing' || trapMode) return;
+
+            const roomRef = getRoomRef(currentRoomId);
+            const player = gameState.players[userId];
+            const x = player.x;
+            const y = player.y;
+            const isOccupied = gameState.traps.some(t => t.x === x && t.y === y) ||
+                               gameState.treasures.some(t => t.x === x && t.y === y) ||
+                               gameState.powerUps.some(p => p.x === x && p.y === y);
+
+            // Simple check: prevent placing trap on existing trap/item/wall
+            if (gameState.map[y][x] === 1 || isOccupied) {
+                showMessage("Cannot place a trap here.", true);
+                return;
+            }
+
+            try {
+                await updateDoc(roomRef, {
+                    traps: [...gameState.traps, {
+                        x: x,
+                        y: y,
+                        placedBy: userId,
+                        type: 'slow',
+                        id: crypto.randomUUID()
+                    }]
+                });
+                showMessage("Trap placed!", false);
+            } catch (e) {
+                console.error("Error placing trap: ", e);
+            }
+        }
+
+        async function usePowerUp() {
+            if (!currentRoomId || gameState?.status !== 'playing') return;
+
+            const roomRef = getRoomRef(currentRoomId);
+            const player = gameState.players[userId];
+
+            if (player.powerUp === 'none') {
+                showMessage("No power-up to use.", true);
+                return;
+            }
+
+            // Power-up logic in client, then update state
+            let updates = {};
+            let powerUpMessage = '';
+            let playerUpdates = { ...player };
+
+            switch (player.powerUp) {
+                case 'speed':
+                    playerUpdates.speed = 2; // Double speed temporarily
+                    setTimeout(async () => {
+                        // Reset speed after a delay (this is client-side, but needs a follow-up write)
+                        await updateDoc(roomRef, { [`players.${userId}.speed`]: 1 });
+                    }, 5000); // 5 seconds duration
+                    powerUpMessage = 'Speed Boost activated!';
+                    break;
+                case 'shield':
+                    playerUpdates.isShielded = true;
+                    setTimeout(async () => {
+                        // Remove shield after a delay
+                        await updateDoc(roomRef, { [`players.${userId}.isShielded`]: false });
+                    }, 5000); // 5 seconds duration
+                    powerUpMessage = 'Shield activated!';
+                    break;
+                case 'magnet':
+                    // Immediate effect: check surroundings for treasures and collect them
+                    const surroundingTreasures = gameState.treasures.filter(t =>
+                        Math.abs(t.x - player.x) <= 2 && Math.abs(t.y - player.y) <= 2
+                    );
+                    if (surroundingTreasures.length > 0) {
+                        const newScore = surroundingTreasures.reduce((sum, t) => sum + t.value, player.score);
+                        const collectedIds = surroundingTreasures.map(t => t.id);
+
+                        // Use transaction to atomically update scores and remove treasures
+                        await runTransaction(db, async (transaction) => {
+                            const roomDoc = await transaction.get(roomRef);
+                            if (!roomDoc.exists()) return;
+                            const room = roomDoc.data();
+                            const remainingTreasures = room.treasures.filter(t => !collectedIds.includes(t.id));
+
+                            transaction.update(roomRef, {
+                                [`players.${userId}.score`]: newScore,
+                                treasures: remainingTreasures,
+                                lastTreasureCollector: userId,
+                            });
+                        });
+                        powerUpMessage = `Magnet collected ${surroundingTreasures.length} treasures!`;
+                    } else {
+                        powerUpMessage = 'Magnet used, but no treasures nearby.';
+                    }
+                    break;
+            }
+
+            // Reset power-up state in Firestore
+            try {
+                await updateDoc(roomRef, {
+                    [`players.${userId}.powerUp`]: 'none',
+                    [`players.${userId}.speed`]: playerUpdates.speed || 1,
+                    [`players.${userId}.isShielded`]: playerUpdates.isShielded || false,
+                });
+                showMessage(powerUpMessage, false);
+            } catch (e) {
+                console.error("Error using power-up: ", e);
+                showMessage("Failed to use power-up.", true);
+            }
+        }
+
+        // --- FIREBASE LISTENERS (REAL-TIME SYNC) ---
+
+        function setupRoomListener(roomId) {
+            if (!db) return;
+
+            const roomRef = getRoomRef(roomId);
+
+            if (unsubscribeRoom) unsubscribeRoom(); // Clean up previous listener
+
+            unsubscribeRoom = onSnapshot(roomRef, (docSnapshot) => {
+                if (docSnapshot.exists()) {
+                    gameState = docSnapshot.data();
+
+                    // Check if player has been removed (e.g., room host kicked them, or they left)
+                    if (!gameState.players || !gameState.players[userId]) {
+                        showMessage("You have been removed from the room or the room was deleted.", true);
+                        showLobby();
+                        return;
+                    }
+
+                    // Trigger a re-draw and state update
+                    renderGame();
+
+                } else {
+                    showMessage("Room no longer exists.", true);
+                    showLobby();
+                }
+            }, (error) => {
+                console.error("Room listener error:", error);
+                showMessage("Lost connection to the game room.", true);
+                showLobby();
+            });
+        }
+
+        function setupLobbyListener() {
+            if (!db) return;
+            const roomsCollectionRef = collection(db, "artifacts", appId, "public", "data", "treasureDashRooms");
+            const q = query(roomsCollectionRef, where("status", "!=", "finished"), limit(10));
+
+            if (unsubscribeLobby) unsubscribeLobby();
+
+            unsubscribeLobby = onSnapshot(q, (snapshot) => {
+                const roomsListEl = document.getElementById('roomsList');
+                roomsListEl.innerHTML = '';
+                if (snapshot.empty) {
+                    roomsListEl.innerHTML = '<p class="text-gray-400">No active rooms. Be the first to create one!</p>';
+                    return;
+                }
+
+                snapshot.forEach((doc) => {
+                    const room = doc.data();
+                    const playerCount = Object.keys(room.players || {}).length;
+                    const roomItem = document.createElement('div');
+                    roomItem.className = 'flex justify-between items-center p-3 bg-gray-700 hover:bg-gray-600 rounded-lg cursor-pointer';
+                    roomItem.innerHTML = `
+                        <div>
+                            <p class="font-bold text-lg">${room.roomId}</p>
+                            <p class="text-sm text-gray-400">${room.status === 'playing' ? 'Game in Progress' : 'Waiting for Players'}</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-yellow-400">${playerCount}/${room.maxPlayers} players</p>
+                            <button data-roomid="${room.roomId}" class="join-btn text-sm ml-2 bg-blue-500 hover:bg-blue-600 text-white py-1 px-3 rounded-md" ${room.status !== 'waiting' || playerCount >= room.maxPlayers ? 'disabled' : ''}>
+                                ${room.status === 'playing' ? 'In Play' : 'Join'}
+                            </button>
+                        </div>
+                    `;
+                    roomsListEl.appendChild(roomItem);
+                });
+
+                // Attach event listener for join buttons
+                roomsListEl.querySelectorAll('.join-btn').forEach(button => {
+                    button.onclick = (e) => {
+                        e.stopPropagation();
+                        joinRoom(e.target.dataset.roomid);
+                    };
+                });
+
+            }, (error) => {
+                console.error("Lobby listener error:", error);
+            });
+        }
+
+
+        // --- GAME RENDERING ---
+
+        function drawPlayer(player, isLocal) {
+            if (!ctx) return;
+
+            const x = player.x * TILE_SIZE + TILE_SIZE / 2;
+            const y = player.y * TILE_SIZE + TILE_SIZE / 2;
+
+            // Shield visual
+            if (player.isShielded) {
+                ctx.beginPath();
+                ctx.arc(x, y, TILE_SIZE * 0.45, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(50, 200, 255, 0.3)';
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(50, 200, 255, 0.8)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            // Player circle
+            ctx.beginPath();
+            ctx.arc(x, y, TILE_SIZE * 0.35, 0, Math.PI * 2);
+            ctx.fillStyle = player.color;
+            ctx.fill();
+            ctx.strokeStyle = isLocal ? '#FFFFFF' : '#333333';
+            ctx.lineWidth = isLocal ? 3 : 2;
+            ctx.stroke();
+
+            // Player ID (tiny text above)
+            ctx.font = '10px Inter';
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.fillText(isLocal ? 'YOU' : player.userId.substring(0, 4), x, y - TILE_SIZE * 0.4);
+
+            // Trapped indicator (visual effect for traps)
+            if (player.isTrapped) {
+                 ctx.strokeStyle = '#EF4444';
+                 ctx.lineWidth = 4;
+                 ctx.strokeText('SLOW', x, y + TILE_SIZE * 0.55);
+            }
+        }
+
+        function drawMap() {
+            if (!ctx || !gameState || !gameState.mapData) return;
+
+            const map = JSON.parse(gameState.mapData);
+
+            // 1. Draw Base Map (Walls and Floor)
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const tileX = x * TILE_SIZE;
+                    const tileY = y * TILE_SIZE;
+
+                    if (map[y][x] === 1) { // Wall
+                        ctx.fillStyle = '#4B5563'; // Gray
+                        ctx.fillRect(tileX, tileY, TILE_SIZE, TILE_SIZE);
+                        ctx.strokeStyle = '#1F2937';
+                        ctx.strokeRect(tileX, tileY, TILE_SIZE, TILE_SIZE);
+                    } else { // Floor
+                        ctx.fillStyle = '#21262D';
+                        ctx.fillRect(tileX, tileY, TILE_SIZE, TILE_SIZE);
+                    }
+                }
+            }
+
+            // 2. Draw Traps
+            gameState.traps.forEach(trap => {
+                const x = trap.x * TILE_SIZE + TILE_SIZE / 2;
+                const y = trap.y * TILE_SIZE + TILE_SIZE / 2;
+                ctx.font = '24px Inter';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('💣', x, y);
+            });
+
+
+            // 3. Draw Treasures
+            gameState.treasures.forEach(treasure => {
+                const x = treasure.x * TILE_SIZE + TILE_SIZE / 2;
+                const y = treasure.y * TILE_SIZE + TILE_SIZE / 2;
+                ctx.font = '24px Inter';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('💎', x, y);
+            });
+
+            // 4. Draw Power-Ups
+            gameState.powerUps.forEach(pu => {
+                const x = pu.x * TILE_SIZE + TILE_SIZE / 2;
+                const y = pu.y * TILE_SIZE + TILE_SIZE / 2;
+                ctx.font = '24px Inter';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                let icon = '';
+                switch (pu.type) {
+                    case 'speed': icon = '👟'; break;
+                    case 'shield': icon = '🛡️'; break;
+                    case 'magnet': icon = '🧲'; break;
+                }
+                ctx.fillText(icon, x, y);
+            });
+        }
+
+        function renderScoreboard() {
+            if (!gameState || !gameState.players) return;
+
+            const scores = Object.entries(gameState.players)
+                .map(([id, player]) => ({
+                    id: id,
+                    score: player.score,
+                    color: player.color,
+                    isLocal: id === userId
+                }))
+                .sort((a, b) => b.score - a.score); // Sort descending
+
+            scoreboardEl.innerHTML = scores.map(s => `
+                <div class="flex justify-between items-center p-2 rounded-lg ${s.isLocal ? 'bg-yellow-900/50 border-l-4 border-yellow-400' : 'bg-gray-700'}">
+                    <div class="flex items-center">
+                        <div class="w-3 h-3 rounded-full mr-2" style="background-color: ${s.color};"></div>
+                        <span class="font-medium">${s.isLocal ? 'You' : s.id.substring(0, 6)}</span>
+                    </div>
+                    <span class="font-bold text-yellow-300">${s.score}</span>
+                </div>
+            `).join('');
+        }
+
+        function renderTimer() {
+            if (gameState && gameState.status === 'playing' && gameState.startTime) {
+                const startTimestamp = gameState.startTime.toDate().getTime();
+                const elapsedSeconds = Math.floor((Date.now() - startTimestamp) / 1000);
+                const remainingSeconds = Math.max(0, GAME_DURATION_SECONDS - elapsedSeconds);
+
+                const minutes = Math.floor(remainingSeconds / 60);
+                const seconds = remainingSeconds % 60;
+
+                timerEl.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+
+                if (remainingSeconds === 0) {
+                    // Game End Logic (Optional: send final status update)
+                    timerEl.textContent = "GAME OVER";
+                }
+            } else if (gameState && gameState.status === 'waiting') {
+                const playerCount = Object.keys(gameState.players).length;
+                timerEl.textContent = `P: ${playerCount}/8`;
+
+                // Display Start button if host and in waiting status
+                if (gameState.hostId === userId) {
+                    document.getElementById('actionButtons').innerHTML = `
+                        <button id="startGameBtn" class="btn bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-xl">START GAME</button>
+                    `;
+                    document.getElementById('startGameBtn').onclick = startGame;
+                } else {
+                    document.getElementById('actionButtons').innerHTML = `<p class="text-gray-400">Waiting for host to start...</p>`;
+                }
+            }
+        }
+
+        function renderPowerUpUI() {
+            const player = gameState.players[userId];
+            const powerUpBtn = document.getElementById('usePowerUpBtn');
+            const mobilePowerUpBtn = document.getElementById('mobileUsePowerUp');
+            
+            if (player.powerUp && player.powerUp !== 'none') {
+                powerUpNameEl.textContent = player.powerUp.charAt(0).toUpperCase() + player.powerUp.slice(1);
+                powerUpBtn.disabled = false;
+                mobilePowerUpBtn.disabled = false;
+            } else {
+                powerUpNameEl.textContent = 'None';
+                powerUpBtn.disabled = true;
+                mobilePowerUpBtn.disabled = true;
+            }
+            // Update trap button class based on trapMode state
+            const placeTrapBtn = document.getElementById('placeTrapBtn');
+            if (placeTrapBtn) {
+                 placeTrapBtn.classList.toggle('active', trapMode);
+            }
+            const mobilePlaceTrap = document.getElementById('mobilePlaceTrap');
+            if (mobilePlaceTrap) {
+                mobilePlaceTrap.classList.toggle('active', trapMode);
+            }
+        }
+
+        function renderGame() {
+            if (!ctx || !gameState || !gameState.players || gameState.status === 'finished') {
+                // Handle game over screen here
+                if (gameState?.status === 'finished') {
+                    // For now, just show the final score and return to lobby
+                    showMessage("Game Over! Check final scores.", false);
+                    // showLobby();
+                }
+                return;
+            }
+
+            // Clear canvas
+            ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            // Draw map first
+            drawMap();
+
+            // Draw all players
+            Object.entries(gameState.players).forEach(([playerId, player]) => {
+                drawPlayer({ ...player, userId: playerId }, playerId === userId);
+            });
+
+            // Render UI details
+            renderScoreboard();
+            renderTimer();
+            if (gameState.players[userId]) {
+                renderPowerUpUI();
+            }
+        }
+
+        // --- GAME LOOP & INPUT HANDLERS ---
+
+        let keysPressed = {};
+        const allowedKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', ' '];
+
+        document.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (gameState?.status !== 'playing') return;
+            if (allowedKeys.includes(key)) {
+                keysPressed[key] = true;
+                e.preventDefault();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            const key = e.key.toLowerCase();
+            if (allowedKeys.includes(key)) {
+                keysPressed[key] = false;
+            }
+        });
+
+        function gameLoop() {
+            if (!gameState || !userId || gameState.status !== 'playing') {
+                animationFrameId = requestAnimationFrame(gameLoop);
+                return;
+            }
+
+            const player = gameState.players[userId];
+            if (!player) return; // Should not happen
+
+            let newX = player.x;
+            let newY = player.y;
+            const speed = player.speed || 1; // Base speed or boosted speed
+
+            // Check for movement input
+            if (keysPressed['arrowup'] || keysPressed['w']) newY = Math.max(1, newY - speed);
+            if (keysPressed['arrowdown'] || keysPressed['s']) newY = Math.min(GRID_SIZE - 2, newY + speed);
+            if (keysPressed['arrowleft'] || keysPressed['a']) newX = Math.max(1, newX - speed);
+            if (keysPressed['arrowright'] || keysPressed['d']) newX = Math.min(GRID_SIZE - 2, newX + speed);
+
+            // Check for trap/powerup mode activation (Spacebar)
+            if (keysPressed[' ']) {
+                if (trapMode) {
+                    placeTrap();
+                    trapMode = false; // Exit trap mode after placement attempt
+                }
+                keysPressed[' '] = false; // Consume the key press
+            }
+
+            // Simple Collision Check (Wall is 1)
+            const map = JSON.parse(gameState.mapData);
+            const isWall = (x, y) => x >= 0 && x < GRID_SIZE && y >= 0 && y < GRID_SIZE && map[y][x] === 1;
+
+            let finalX = player.x;
+            let finalY = player.y;
+            let moved = false;
+
+            // Check X movement
+            if (newX !== player.x) {
+                if (!isWall(newX, player.y)) {
+                    finalX = newX;
+                    moved = true;
+                }
+            }
+
+            // Check Y movement
+            if (newY !== player.y) {
+                if (!isWall(player.x, newY)) {
+                    finalY = newY;
+                    moved = true;
+                }
+            }
+
+            // Check diagonal movement (if both changed)
+            if (newX !== player.x && newY !== player.y) {
+                 if (!isWall(newX, newY)) {
+                     finalX = newX;
+                     finalY = newY;
+                     moved = true;
+                 } else {
+                     // Blocked diagonally, try moving only in one direction
+                     if (isWall(player.x, newY)) finalY = player.y;
+                     if (isWall(newX, player.y)) finalX = player.x;
+                 }
+            }
+
+
+            // Update position in Firebase if player moved to a new tile
+            if (moved && (finalX !== player.x || finalY !== player.y)) {
+                updatePlayerPosition(finalX, finalY);
+
+                // Check for item/trap interaction at the new tile
+                tryCollectItem(finalX, finalY);
+                checkTrapHit(finalX, finalY);
+            }
+
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        function checkTrapHit(x, y) {
+            if (!currentRoomId || gameState?.status !== 'playing') return;
+            const roomRef = getRoomRef(currentRoomId);
+            const player = gameState.players[userId];
+            const trapIndex = gameState.traps.findIndex(t => t.x === x && t.y === y && t.placedBy !== userId);
+
+            if (trapIndex !== -1) {
+                const trap = gameState.traps[trapIndex];
+
+                // Check for shield protection
+                if (player.isShielded) {
+                    showMessage("Trap defused by Shield!", false);
+                    // Remove the trap regardless
+                    removeTrap(trap.id);
+                    return;
+                }
+
+                // Apply trap effect (Simple slow trap)
+                if (trap.type === 'slow' && !player.isTrapped) {
+                    // Set client-side visual and functional slow state
+                    updateDoc(roomRef, {
+                        [`players.${userId}.isTrapped`]: true,
+                        [`players.${userId}.speed`]: 0.5, // Half speed
+                    });
+
+                    showMessage("You hit a SLOW trap!", true);
+
+                    // Revert trap state after a few seconds
+                    setTimeout(() => {
+                        if (gameState.players[userId]?.isTrapped) {
+                             updateDoc(roomRef, {
+                                [`players.${userId}.isTrapped`]: false,
+                                [`players.${userId}.speed`]: 1, // Restore speed
+                            });
+                        }
+                    }, 5000); // 5 seconds of slow
+
+                    // Reward the player who placed the trap
+                    if (trap.placedBy !== userId) {
+                        updatePlayerScore(trap.placedBy, 3); // +3 points for hitting opponent's trap
+                    }
+
+                    // Remove the trap after it is triggered
+                    removeTrap(trap.id);
+                }
+            }
+        }
+
+        async function removeTrap(trapId) {
+            if (!currentRoomId) return;
+            const roomRef = getRoomRef(currentRoomId);
+
+            try {
+                 await runTransaction(db, async (transaction) => {
+                    const roomDoc = await transaction.get(roomRef);
+                    if (!roomDoc.exists()) return;
+                    const room = roomDoc.data();
+                    const remainingTraps = room.traps.filter(t => t.id !== trapId);
+
+                    transaction.update(roomRef, {
+                        traps: remainingTraps,
+                    });
+                });
+            } catch (e) {
+                console.error("Error removing trap: ", e);
+            }
+        }
+
+        async function updatePlayerScore(targetUserId, scoreChange) {
+            if (!currentRoomId) return;
+            const roomRef = getRoomRef(currentRoomId);
+
+            try {
+                await runTransaction(db, async (transaction) => {
+                    const roomDoc = await transaction.get(roomRef);
+                    if (!roomDoc.exists()) return;
+                    const room = roomDoc.data();
+                    const targetPlayer = room.players[targetUserId];
+
+                    if (targetPlayer) {
+                        const newScore = targetPlayer.score + scoreChange;
+                        transaction.update(roomRef, {
+                            [`players.${targetUserId}.score`]: newScore
+                        });
+                    }
+                });
+            } catch (e) {
+                console.error("Error updating score: ", e);
+            }
+        }
+
+
+        // --- EVENT LISTENERS (UI) ---
+
+        if (document.getElementById('createRoomBtn')) {
+            document.getElementById('createRoomBtn').onclick = createRoom;
+        }
+
+        if (document.getElementById('joinRoomBtn')) {
+            document.getElementById('joinRoomBtn').onclick = () => {
+                const roomId = document.getElementById('roomIdInput').value.trim();
+                if (roomId) joinRoom(roomId);
+            };
+        }
+
+        if (document.getElementById('leaveRoomBtn')) {
+            document.getElementById('leaveRoomBtn').onclick = leaveRoom;
+        }
+
+        if (document.getElementById('placeTrapBtn')) {
+            document.getElementById('placeTrapBtn').onclick = () => {
+                trapMode = !trapMode; // Toggle trap placement mode
+                if (trapMode) {
+                    showMessage("Trap placement mode ON. Press spacebar or move to place.", false);
+                } else {
+                    showMessage("Trap placement mode OFF.", false);
+                }
+                renderPowerUpUI(); // Update button visual
+            };
+        }
+        
+        if (document.getElementById('mobilePlaceTrap')) {
+            document.getElementById('mobilePlaceTrap').onclick = () => {
+                placeTrap();
+                trapMode = false; // Exit trap mode after placement attempt
+                renderPowerUpUI();
+            };
+        }
+
+        if (document.getElementById('usePowerUpBtn')) {
+            document.getElementById('usePowerUpBtn').onclick = usePowerUp;
+        }
+        
+        if (document.getElementById('mobileUsePowerUp')) {
+            document.getElementById('mobileUsePowerUp').onclick = usePowerUp;
+        }
+
+        // Mobile Controls (Joystick)
+        document.querySelectorAll('.mobile-joystick button').forEach(button => {
+            const dir = button.dataset.dir;
+            const keyMap = { 'up': 'w', 'down': 's', 'left': 'a', 'right': 'd' };
+            const gameKey = keyMap[dir];
+
+            button.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                keysPressed[gameKey] = true;
+            });
+            button.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                keysPressed[gameKey] = false;
+            });
+            button.addEventListener('mousedown', (e) => { // Desktop testing fallback
+                e.preventDefault();
+                keysPressed[gameKey] = true;
+            });
+            button.addEventListener('mouseup', (e) => { // Desktop testing fallback
+                e.preventDefault();
+                keysPressed[gameKey] = false;
+            });
+        });
+
+
+        // Start the application flow
+        window.onload = function () {
+            initializeFirebase();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        };
+
+    </script>
+</body>
+</html>
